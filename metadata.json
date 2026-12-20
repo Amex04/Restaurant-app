@@ -1,0 +1,6 @@
+{
+  "name": "TablePulse",
+  "description": "Modern restaurant floor, kitchen display, menu, and order management app with real-time cloud synchronization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

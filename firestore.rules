@@ -1,0 +1,218 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidSettings(data, userId) {
+      return data.ownerId is string && data.ownerId == userId &&
+             data.restaurantName is string && data.restaurantName.size() >= 1 && data.restaurantName.size() <= 80 &&
+             data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 6 &&
+             data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 30 &&
+             data.serviceOpen is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDiningTable(data) {
+      return data.tableCode is string && data.tableCode.size() >= 1 && data.tableCode.size() <= 16 &&
+             data.zone in ['MAIN_HALL', 'PATIO', 'BAR', 'VIP'] &&
+             data.capacity is int && data.capacity >= 1 && data.capacity <= 24 &&
+             data.status in ['AVAILABLE', 'OCCUPIED', 'RESERVED', 'CLEANING'] &&
+             data.currentGuest is string && data.currentGuest.size() <= 60 &&
+             data.activeOrderCount is int && data.activeOrderCount >= 0 && data.activeOrderCount <= 50 &&
+             data.notes is string && data.notes.size() <= 200 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMenuItem(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.category in ['STARTERS', 'MAINS', 'PASTA', 'DESSERTS', 'DRINKS'] &&
+             data.description is string && data.description.size() <= 300 &&
+             data.priceCents is int && data.priceCents >= 0 && data.priceCents <= 500000 &&
+             data.prepMinutes is int && data.prepMinutes >= 0 && data.prepMinutes <= 180 &&
+             data.available is bool &&
+             data.imageKey is string && data.imageKey.size() <= 40 &&
+             data.dietaryTags is list && data.dietaryTags.size() <= 5 &&
+             (data.dietaryTags.size() == 0 || data.dietaryTags[0] is string) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidKitchenOrder(data) {
+      return data.ticketNumber is string && data.ticketNumber.size() >= 1 && data.ticketNumber.size() <= 20 &&
+             data.tableId is string && data.tableId.size() <= 128 &&
+             data.tableCode is string && data.tableCode.size() >= 1 && data.tableCode.size() <= 20 &&
+             data.guestName is string && data.guestName.size() <= 60 &&
+             data.status in ['NEW', 'PREPARING', 'READY', 'SERVED', 'CANCELLED'] &&
+             data.items is list && data.items.size() >= 1 && data.items.size() <= 30 &&
+             data.items[0] is map &&
+             data.subtotalCents is int && data.subtotalCents >= 0 && data.subtotalCents <= 10000000 &&
+             data.taxCents is int && data.taxCents >= 0 && data.taxCents <= 3000000 &&
+             data.totalCents is int && data.totalCents >= 0 && data.totalCents <= 13000000 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReservation(data) {
+      return data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 80 &&
+             data.guestPhone is string && data.guestPhone.size() <= 30 &&
+             data.partySize is int && data.partySize >= 1 && data.partySize <= 30 &&
+             data.slotTime is string && data.slotTime.size() >= 1 && data.slotTime.size() <= 40 &&
+             data.tableCode is string && data.tableCode.size() <= 20 &&
+             data.status in ['UPCOMING', 'SEATED', 'COMPLETED', 'CANCELLED', 'NO_SHOW'] &&
+             data.notes is string && data.notes.size() <= 250 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 1. Restaurant Profile & Settings ---
+    match /users/{userId}/profile/{docId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(docId);
+
+      allow create: if isOwner(userId) &&
+                       docId == 'settings' &&
+                       incoming().keys().hasAll(['ownerId', 'restaurantName', 'currency', 'taxRatePercent', 'serviceOpen', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'restaurantName', 'currency', 'taxRatePercent', 'serviceOpen', 'createdAt', 'updatedAt']) &&
+                       isValidSettings(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       docId == 'settings' &&
+                       isValidSettings(incoming(), userId) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['restaurantName', 'currency', 'taxRatePercent', 'serviceOpen', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && docId == 'settings';
+    }
+
+    // --- 2. Dining Floor Tables ---
+    match /users/{userId}/tables/{tableId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(tableId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(tableId) &&
+                       incoming().keys().hasAll(['tableCode', 'zone', 'capacity', 'status', 'currentGuest', 'activeOrderCount', 'notes', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['tableCode', 'zone', 'capacity', 'status', 'currentGuest', 'activeOrderCount', 'notes', 'createdAt', 'updatedAt']) &&
+                       isValidDiningTable(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(tableId) &&
+                       isValidDiningTable(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'currentGuest', 'activeOrderCount', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['tableCode', 'zone', 'capacity', 'status', 'currentGuest', 'notes', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(tableId);
+    }
+
+    // --- 3. Live Menu Items ---
+    match /users/{userId}/menu_items/{itemId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(itemId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(itemId) &&
+                       incoming().keys().hasAll(['name', 'category', 'description', 'priceCents', 'prepMinutes', 'available', 'imageKey', 'dietaryTags', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'category', 'description', 'priceCents', 'prepMinutes', 'available', 'imageKey', 'dietaryTags', 'createdAt', 'updatedAt']) &&
+                       isValidMenuItem(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(itemId) &&
+                       isValidMenuItem(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['available', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'description', 'priceCents', 'prepMinutes', 'available', 'imageKey', 'dietaryTags', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(itemId);
+    }
+
+    // --- 4. Kitchen Display Orders (with Terminal State Locking) ---
+    match /users/{userId}/orders/{orderId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(orderId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(orderId) &&
+                       incoming().keys().hasAll(['ticketNumber', 'tableId', 'tableCode', 'guestName', 'status', 'items', 'subtotalCents', 'taxCents', 'totalCents', 'notes', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ticketNumber', 'tableId', 'tableCode', 'guestName', 'status', 'items', 'subtotalCents', 'taxCents', 'totalCents', 'notes', 'createdAt', 'updatedAt']) &&
+                       isValidKitchenOrder(incoming()) &&
+                       incoming().status == 'NEW';
+
+      allow update: if isOwner(userId) &&
+                       isValidId(orderId) &&
+                       isValidKitchenOrder(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().ticketNumber == existing().ticketNumber &&
+                       !(existing().status in ['SERVED', 'CANCELLED']) &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['tableId', 'tableCode', 'guestName', 'items', 'subtotalCents', 'taxCents', 'totalCents', 'notes', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(orderId);
+    }
+
+    // --- 5. Reservations & Waitlist (with Terminal State Locking) ---
+    match /users/{userId}/reservations/{reservationId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(reservationId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(reservationId) &&
+                       incoming().keys().hasAll(['guestName', 'guestPhone', 'partySize', 'slotTime', 'tableCode', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['guestName', 'guestPhone', 'partySize', 'slotTime', 'tableCode', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+                       isValidReservation(incoming()) &&
+                       incoming().status == 'UPCOMING';
+
+      allow update: if isOwner(userId) &&
+                       isValidId(reservationId) &&
+                       isValidReservation(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       !(existing().status in ['COMPLETED', 'CANCELLED', 'NO_SHOW']) &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'tableCode', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['guestName', 'guestPhone', 'partySize', 'slotTime', 'tableCode', 'notes', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(reservationId);
+    }
+  }
+}

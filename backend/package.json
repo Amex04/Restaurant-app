@@ -1,0 +1,14 @@
+{
+  "name": "tablepulse-sync-backend",
+  "version": "1.0.0",
+  "description": "JavaScript real-time data synchronization backend bridge for TablePulse restaurants (Firestore Enterprise + SSE).",
+  "main": "sync-server.js",
+  "scripts": {
+    "start": "node sync-server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "firebase-admin": "^13.0.0"
+  }
+}

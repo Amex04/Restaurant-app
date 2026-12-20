@@ -1,0 +1,113 @@
+{
+  "entities": {
+    "RestaurantSettings": {
+      "title": "RestaurantSettings",
+      "description": "Restaurant workspace configuration synced in real time.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Authenticated owner UID." },
+        "restaurantName": { "type": "string", "description": "Display name of the restaurant." },
+        "currency": { "type": "string", "description": "Currency symbol (e.g., $, €, £)." },
+        "taxRatePercent": { "type": "number", "description": "Sales tax rate percentage (0-30)." },
+        "serviceOpen": { "type": "boolean", "description": "Whether dining service is currently open." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()." }
+      },
+      "required": ["ownerId", "restaurantName", "currency", "taxRatePercent", "serviceOpen", "createdAt", "updatedAt"]
+    },
+    "DiningTable": {
+      "title": "DiningTable",
+      "description": "Restaurant floor table with real-time seating status.",
+      "type": "object",
+      "properties": {
+        "tableCode": { "type": "string", "description": "Short table code such as T-01." },
+        "zone": { "type": "string", "enum": ["MAIN_HALL", "PATIO", "BAR", "VIP"] },
+        "capacity": { "type": "integer", "description": "Maximum seats (1-24)." },
+        "status": { "type": "string", "enum": ["AVAILABLE", "OCCUPIED", "RESERVED", "CLEANING"] },
+        "currentGuest": { "type": "string", "description": "Active guest name or empty string." },
+        "activeOrderCount": { "type": "integer", "description": "Number of open orders on this table." },
+        "notes": { "type": "string", "description": "Optional table note or empty string." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()." }
+      },
+      "required": ["tableCode", "zone", "capacity", "status", "currentGuest", "activeOrderCount", "notes", "createdAt", "updatedAt"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Dish or beverage available for real-time ordering and 86 toggling.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Menu item name." },
+        "category": { "type": "string", "enum": ["STARTERS", "MAINS", "PASTA", "DESSERTS", "DRINKS"] },
+        "description": { "type": "string", "description": "Short dish description." },
+        "priceCents": { "type": "integer", "description": "Unit price in integer cents." },
+        "prepMinutes": { "type": "integer", "description": "Estimated kitchen preparation minutes." },
+        "available": { "type": "boolean", "description": "True when in stock; false when 86'd." },
+        "imageKey": { "type": "string", "description": "Local bundled drawable key (mains, pasta, dessert, none)." },
+        "dietaryTags": { "type": "string", "description": "Bounded list of up to 5 dietary tags." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()." }
+      },
+      "required": ["name", "category", "description", "priceCents", "prepMinutes", "available", "imageKey", "dietaryTags", "createdAt", "updatedAt"]
+    },
+    "KitchenOrder": {
+      "title": "KitchenOrder",
+      "description": "Real-time kitchen display ticket linked to a table.",
+      "type": "object",
+      "properties": {
+        "ticketNumber": { "type": "string", "description": "Short display ticket number such as ORD-101." },
+        "tableId": { "type": "string", "description": "Associated dining table document ID." },
+        "tableCode": { "type": "string", "description": "Display table code." },
+        "guestName": { "type": "string", "description": "Guest name or empty string." },
+        "status": { "type": "string", "enum": ["NEW", "PREPARING", "READY", "SERVED", "CANCELLED"] },
+        "items": { "type": "string", "description": "Bounded list of order line item maps (1-30)." },
+        "subtotalCents": { "type": "integer" },
+        "taxCents": { "type": "integer" },
+        "totalCents": { "type": "integer" },
+        "notes": { "type": "string", "description": "Allergy or kitchen preparation notes." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()." }
+      },
+      "required": ["ticketNumber", "tableId", "tableCode", "guestName", "status", "items", "subtotalCents", "taxCents", "totalCents", "notes", "createdAt", "updatedAt"]
+    },
+    "Reservation": {
+      "title": "Reservation",
+      "description": "Upcoming or active guest reservation synced across host stand devices.",
+      "type": "object",
+      "properties": {
+        "guestName": { "type": "string" },
+        "guestPhone": { "type": "string" },
+        "partySize": { "type": "integer" },
+        "slotTime": { "type": "string" },
+        "tableCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["UPCOMING", "SEATED", "COMPLETED", "CANCELLED", "NO_SHOW"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()." }
+      },
+      "required": ["guestName", "guestPhone", "partySize", "slotTime", "tableCode", "status", "notes", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/RestaurantSettings" },
+      "description": "Per-user restaurant settings document (docId = settings)."
+    },
+    "/users/{userId}/tables/{tableId}": {
+      "schema": { "$ref": "#/entities/DiningTable" },
+      "description": "Per-user dining tables synced in real time."
+    },
+    "/users/{userId}/menu_items/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Per-user live menu catalog."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/KitchenOrder" },
+      "description": "Per-user live kitchen display orders."
+    },
+    "/users/{userId}/reservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/Reservation" },
+      "description": "Per-user reservations and waitlist."
+    }
+  }
+}
